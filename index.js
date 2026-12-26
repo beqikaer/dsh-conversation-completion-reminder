@@ -1584,6 +1584,55 @@ export async function apply(ctx, config) {
   })()
 
   ctx.on('session/event', onSessionEvent, { global: true })
+
+  // Browser-side diagnostics sink.
+  //
+  // The settings section is registered from inside the renderer, where nothing
+  // this process can read records a failure: a throw inside the client `apply`
+  // leaves the boot entry inactive and the menu simply never gains a row, with
+  // no log line anywhere. This unauthenticated route lets the renderer POST
+  // whatever it saw, so one file explains the next investigation. Registered
+  // through `ctx.inject` because a Host without a webServer must not park the
+  // delivery half.
+  try {
+    ctx.inject(['webServer'], (webCtx) => {
+      webCtx.effect(
+        () =>
+          webCtx.webServer.register({
+            kind: 'prefix',
+            path: '/api/completion-notifier/diag',
+            handler: (req, res) => {
+              if (req.method !== 'POST') {
+                res.writeHead(405)
+                res.end()
+                return
+              }
+              let body = ''
+              req.on('data', (chunk) => {
+                if (body.length < 64 * 1024) body += String(chunk)
+              })
+              req.on('end', () => {
+                res.writeHead(200, { 'content-type': 'text/plain' })
+                res.end('ok')
+                void (async () => {
+                  if (fsPromises === null) return
+                  const path = `${options.tracePath || DEFAULT_TRACE_PATH}.client.log`
+                  try {
+                    await fsPromises.appendFile(path, `${new Date().toISOString()} ${body}\n`, 'utf8')
+                  } catch {
+                    // Diagnostics must never affect the Host.
+                  }
+                })()
+              })
+            },
+          }),
+        'completion-notifier: client diagnostics',
+      )
+    })
+  } catch (error) {
+    log.warn?.(`client diagnostics sink unavailable: ${error?.message ?? error}`)
+  }
+
   log.info?.(`watching every Session; finished turns go to ${channels.map((c) => c.key).join('+')}`)
   void trace(`mounted; channels=${channels.map((c) => `${c.key}:${c.botId || '(auto)'}/${c.targetId}`).join(', ')}, title=${options.cardTitle || DEFAULT_CARD_TITLE}`)
 

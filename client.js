@@ -57,19 +57,39 @@ window.__ModuleLoader__.load({
     }
 
     const cnDiag = (payload) => {
+      const entry = { ...payload, at: new Date().toISOString() }
       try {
         const store = globalThis.localStorage
-        if (!store) return
-        const key = 'completion-notifier:diag'
-        let previous = {}
-        try {
-          const raw = store.getItem(key)
-          const parsed = raw ? JSON.parse(raw) : undefined
-          if (parsed && typeof parsed === 'object') previous = parsed
-        } catch {}
-        store.setItem(key, JSON.stringify({ ...previous, ...payload, at: new Date().toISOString() }))
+        if (store) {
+          const key = 'completion-notifier:diag'
+          let previous = {}
+          try {
+            const raw = store.getItem(key)
+            const parsed = raw ? JSON.parse(raw) : undefined
+            if (parsed && typeof parsed === 'object') previous = parsed
+          } catch {}
+          store.setItem(key, JSON.stringify({ ...previous, ...entry }))
+        }
+      } catch {}
+      // localStorage is unreadable from the Host process, so the same line also
+      // goes to the Host's unauthenticated sink: a page that never shows the
+      // section still leaves the reason in one file.
+      try {
+        globalThis
+          .fetch('/api/completion-notifier/diag', {
+            method: 'POST',
+            headers: { 'content-type': 'text/plain' },
+            body: `${globalThis.location ? globalThis.location.pathname : '?'} :: ${JSON.stringify(entry)}`,
+            keepalive: true,
+          })
+          .catch(() => {})
       } catch {}
     }
+
+    // Proves the carrier actually executed this bundle, before any service
+    // lookup: an empty sink after a page load means "never loaded", which is a
+    // different bug from "loaded and threw".
+    cnDiag({ phase: 'module-loaded' })
 
     const bool = (key, label, hint) => ({ key, label, hint, kind: 'boolean' })
     const text = (key, label, hint, placeholder) => ({ key, label, hint, kind: 'string', placeholder })
@@ -514,8 +534,8 @@ window.__ModuleLoader__.load({
               code(feishuFile),
               h(CopyChip, { text: feishuFile, label: '复制路径' }),
             ),
-            h('div', { style: styles.helpText }, code('bots[0].id'), ' → 机器人 Bot ID，形如 ', code('bot_7eac…')),
-            h('div', { style: styles.helpText }, code('bots[0].ownerOpenIds[0]'), ' → 接收人 Open ID，形如 ', code('ou_046b…')),
+            h('div', { style: styles.helpText }, code('bots[0].id'), ' → 机器人 Bot ID，形如 ', code('bot_xxxxxxxx…')),
+            h('div', { style: styles.helpText }, code('bots[0].ownerOpenIds[0]'), ' → 接收人 Open ID，形如 ', code('ou_xxxxxxxx…')),
             h(
               'div',
               { style: styles.helpText },
@@ -538,8 +558,8 @@ window.__ModuleLoader__.load({
               code(weixinFile),
               h(CopyChip, { text: weixinFile, label: '复制路径' }),
             ),
-            h('div', { style: styles.helpText }, code('accounts[0].botId'), ' → 微信 Bot ID，形如 ', code('wx_eb63…')),
-            h('div', { style: styles.helpText }, code('accounts[0].ownerUserId'), ' → 接收人，形如 ', code('o9cq…@im.wechat')),
+            h('div', { style: styles.helpText }, code('accounts[0].botId'), ' → 微信 Bot ID，形如 ', code('wx_xxxxxxxx…')),
+            h('div', { style: styles.helpText }, code('accounts[0].ownerUserId'), ' → 接收人，形如 ', code('xxxxxxxx…@im.wechat')),
           ),
           h(
             'div',
