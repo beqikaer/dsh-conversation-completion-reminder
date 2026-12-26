@@ -158,7 +158,7 @@ export const inject = ['dshIm']
 两个实现细节值得记下来，改这个插件时会再撞上：
 
 - **读取 volatile 字段必须 `.get()`。** 声明了 `.volatile()` 的字段解析出来不是值，而是 `{ get() }` 活引用——直接当字符串用会拿到 `[object Object]`。`index.js` 用 `isLiveRef()` / `liveValue()` 两个小函数统一处理，并且把读取从挂载时一次改成每次 `deliver()` 前重读，否则配置改了也看不见。
-- **peer 依赖要用 `createRequire` 锚定 profile 目录。** 这个 bundle 是用 `link:` 装进 profile 的，Node 按真实路径（`E:\~Ai\Harness\im\completion-notifier-plugin`）找 `node_modules`，那里没有 `@deepseek-ai/schemastery`，裸 `import()` 必然 `ERR_MODULE_NOT_FOUND`——而 `catch` 一吞，`Config` 就成了 `undefined`，配置页永远空白且不报错。`importPeer()` 依次尝试 `DSH_PROFILE_DIR`、`$DSH_HOME/profiles/$DSH_PROFILE`、`~/.dsh/profiles/desktop`，用 `createRequire(dir + '/package.json')` 解析到 profile 里那一份 schemastery。
+- **peer 依赖交给宿主的 peer 路由，不要自己 `createRequire` 找。** 这个 bundle 是用 `link:` 装进 profile 的，Node 按真实路径找 `node_modules`，那里没有 `@deepseek-ai/schemastery`，裸 `import()` 必然 `ERR_MODULE_NOT_FOUND`——而 `catch` 一吞，`Config` 就成了 `undefined`，配置页只显示「这个插件当前没有可写的配置项。」且不报错。正确做法是在 `package.json` 的 `peerDependencies` 里声明 `@deepseek-ai/schemastery`，宿主的 peer 路由会把 bare specifier 指到安装作用域里那一份，于是 `index.js` 直接 `import Schema from '@deepseek-ai/schemastery'` 并 `export const Config = Schema.object({...})` 即可。
 
 `client.js` 侧的约定：注册的是 `plugins.row.config` 槽，key 是 `包名#rowId`（`dsh-conversation-completion-reminder#completion-notifier`）。**rowId 必须等于 patch 里 `insert[].id`**，因为宿主取表单时用 `formFor(rowId)`，而命名空间就是 entry id；两者不一致，页面上永远拿不到 form。`inject` 只声明 `['slots', 'locale']`——**读一个没在 `inject` 里声明的服务会直接抛 `cannot get property "..." without inject`**，这个异常从 `apply` 冒出去会让整个 boot entry 变成 inactive，区块完全不出现；所以配置服务（`configForms`）一律用 `ctx.get()` 探测，`locale` 则声明出来。
 

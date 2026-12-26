@@ -113,42 +113,16 @@ const DEFAULTS = Object.freeze({
 })
 
 /**
- * Load a peer dependency the way the Host does, not the way this file's own path
- * would.
+ * Declaration of the Host's schemastery peer.
  *
- * A bundle installed with `link:` is a symlink into the profile, and Node resolves
- * ESM specifiers against the symlink's *real* path — so a bare
- * `import('@deepseek-ai/schemastery')` here looks for node_modules next to this
- * file and fails, silently turning Config into `undefined` and the settings card
- * into nothing at all. Anchoring the lookup on the profile directory finds the
- * copy the Host itself loaded.
+ * A `link:`-installed bundle is loaded from its real path, where Node cannot
+ * find the Host's node_modules on its own. The Host intercepts bare specifiers
+ * listed in `peerDependencies` and routes them to its own installation scope,
+ * so a static import here resolves to the exact Schema class the settings
+ * service validates against — and Config becomes a real schema instead of
+ * `undefined` ("这个插件当前没有可写的配置项。").
  */
-const importPeer = async (specifier) => {
-  const { createRequire } = await import('node:module')
-  const { pathToFileURL } = await import('node:url')
-  const anchors = []
-  if (process.env.DSH_PROFILE_DIR) anchors.push(process.env.DSH_PROFILE_DIR)
-  if (process.env.DSH_HOME && process.env.DSH_PROFILE) {
-    anchors.push(`${process.env.DSH_HOME}/profiles/${process.env.DSH_PROFILE}`)
-  }
-  anchors.push(`${process.env.USERPROFILE ?? process.env.HOME ?? '.'}${process.platform === 'win32' ? '\\' : '/'}.dsh/profiles/${process.env.DSH_PROFILE ?? 'desktop'}`)
-  for (const dir of anchors) {
-    try {
-      const resolved = createRequire(`${dir}/package.json`).resolve(specifier)
-      return (await import(pathToFileURL(resolved).href)).default
-    } catch {
-      // try the next anchor, then the plain specifier
-    }
-  }
-  try {
-    return (await import(specifier)).default
-  } catch {
-    return null
-  }
-}
-
-/** Lazy schemastery: the settings card is optional, running the plugin is not. */
-const Schema = await importPeer('@deepseek-ai/schemastery')
+import Schema from '@deepseek-ai/schemastery'
 
 /**
  * Lazy fs: every delivery attempt is also appended to a plain log file, because
@@ -212,37 +186,35 @@ export const inject = ['dshIm']
  * only after a restart. Arrays stay non-volatile on purpose — they are edited in
  * the file, not in a form, and a form round-trip on them is more risk than help.
  */
-export const Config = Schema === null
-  ? undefined
-  : Schema.object({
-    enabled: Schema.boolean().default(DEFAULTS.enabled).volatile(),
-    cardTitle: Schema.string().default(DEFAULTS.cardTitle).volatile(),
-    // Blank = auto-discover. A filled value pins one specific bot / receiver.
-    botId: Schema.string().default(DEFAULTS.botId).volatile(),
-    openId: Schema.string().default(DEFAULTS.openId).volatile(),
-    targetId: Schema.string().default(DEFAULTS.targetId).volatile(),
-    format: Schema.string().default(DEFAULTS.format).volatile(),
-    weixinEnabled: Schema.boolean().default(DEFAULTS.weixinEnabled).volatile(),
-    weixinBotId: Schema.string().default(DEFAULTS.weixinBotId).volatile(),
-    weixinToUserId: Schema.string().default(DEFAULTS.weixinToUserId).volatile(),
-    weixinTargetId: Schema.string().default(DEFAULTS.weixinTargetId).volatile(),
-    weixinFormat: Schema.string().default(DEFAULTS.weixinFormat).volatile(),
-    tracePath: Schema.string().default(DEFAULT_TRACE_PATH).volatile(),
-    maxTaskChars: Schema.number().default(DEFAULTS.maxTaskChars).volatile(),
-    maxAnswerChars: Schema.number().default(DEFAULTS.maxAnswerChars).volatile(),
-    maxArtifacts: Schema.number().default(DEFAULTS.maxArtifacts).volatile(),
-    attachFiles: Schema.boolean().default(DEFAULTS.attachFiles).volatile(),
-    maxAttachments: Schema.number().default(DEFAULTS.maxAttachments).volatile(),
-    maxAttachBytes: Schema.number().default(DEFAULTS.maxAttachBytes).volatile(),
-    attachTypes: Schema.array(Schema.string()).default(DEFAULTS.attachTypes).volatile(),
-    titleWaitMs: Schema.number().default(DEFAULTS.titleWaitMs).volatile(),
-    titleWaitSteps: Schema.number().default(DEFAULTS.titleWaitSteps).volatile(),
-    skipSubagents: Schema.boolean().default(DEFAULTS.skipSubagents).volatile(),
-    skipSameChannel: Schema.boolean().default(DEFAULTS.skipSameChannel).volatile(),
-    skipImSessions: Schema.boolean().default(DEFAULTS.skipImSessions).volatile(),
-    skipSessionIds: Schema.array(Schema.string()).default([]),
-    notifyOn: Schema.array(Schema.string()).default(DEFAULTS.notifyOn),
-  })
+export const Config = Schema.object({
+  enabled: Schema.boolean().default(DEFAULTS.enabled).volatile(),
+  cardTitle: Schema.string().default(DEFAULTS.cardTitle).volatile(),
+  // Blank = auto-discover. A filled value pins one specific bot / receiver.
+  botId: Schema.string().default(DEFAULTS.botId).volatile(),
+  openId: Schema.string().default(DEFAULTS.openId).volatile(),
+  targetId: Schema.string().default(DEFAULTS.targetId).volatile(),
+  format: Schema.string().default(DEFAULTS.format).volatile(),
+  weixinEnabled: Schema.boolean().default(DEFAULTS.weixinEnabled).volatile(),
+  weixinBotId: Schema.string().default(DEFAULTS.weixinBotId).volatile(),
+  weixinToUserId: Schema.string().default(DEFAULTS.weixinToUserId).volatile(),
+  weixinTargetId: Schema.string().default(DEFAULTS.weixinTargetId).volatile(),
+  weixinFormat: Schema.string().default(DEFAULTS.weixinFormat).volatile(),
+  tracePath: Schema.string().default(DEFAULT_TRACE_PATH).volatile(),
+  maxTaskChars: Schema.number().default(DEFAULTS.maxTaskChars).volatile(),
+  maxAnswerChars: Schema.number().default(DEFAULTS.maxAnswerChars).volatile(),
+  maxArtifacts: Schema.number().default(DEFAULTS.maxArtifacts).volatile(),
+  attachFiles: Schema.boolean().default(DEFAULTS.attachFiles).volatile(),
+  maxAttachments: Schema.number().default(DEFAULTS.maxAttachments).volatile(),
+  maxAttachBytes: Schema.number().default(DEFAULTS.maxAttachBytes).volatile(),
+  attachTypes: Schema.array(Schema.string()).default(DEFAULTS.attachTypes).volatile(),
+  titleWaitMs: Schema.number().default(DEFAULTS.titleWaitMs).volatile(),
+  titleWaitSteps: Schema.number().default(DEFAULTS.titleWaitSteps).volatile(),
+  skipSubagents: Schema.boolean().default(DEFAULTS.skipSubagents).volatile(),
+  skipSameChannel: Schema.boolean().default(DEFAULTS.skipSameChannel).volatile(),
+  skipImSessions: Schema.boolean().default(DEFAULTS.skipImSessions).volatile(),
+  skipSessionIds: Schema.array(Schema.string()).default([]),
+  notifyOn: Schema.array(Schema.string()).default(DEFAULTS.notifyOn),
+})
 
 /** A `.volatile()` field resolves to a live reference, not to the value itself. */
 const isLiveRef = (value) => typeof value === 'object' && value !== null && typeof value.get === 'function'
